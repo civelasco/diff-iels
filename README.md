@@ -3,7 +3,7 @@
 **Differentiable simulation of free-electron modulation by counter-propagating CW laser beams. 
 PyTorch, end-to-end autodiff through the energy-comb amplitudes to the degree of coherence DOC_m.**
 
-A PyTorch `nn.Module` that propagates an electron incident electron with a well-defined 
+A PyTorch `nn.Module` that propagates an incident electron with a well-defined 
 energy through the interaction with two counter-propagating Gaussian beams, which puts 
 the electron into a coherent superposition of different energy-states that correspond to 
 the electron having exchanged photons with the laser beams, and the subsequent free-space 
@@ -29,13 +29,7 @@ with every parameter carrying a gradient of the compression metric.
 
 ## Scope
 
-This project was a PyTorch exercise built on a physics problem I already knew well (the model 
-reproduces the PRL above, which came out of my PhD work). Using a system I already understood 
-well allowed me to sanity check every intermediate result with well-established benchmarks that 
-I already understood (see `pinem_limit_test.py` for an example). This, in turn, let me build 
-intuition for differentiable graphs, gradient-descent optimization and `nn.Module` on ground I 
-could verify. The goal was to implement a known physical result as a differentiable graph and 
-optimize through it, not to improve on the published treatment.
+This is a differentiable-simulation project built on a physics problem I already know well: the model reproduces the PRL above, which came out of my PhD work. Starting from a system I understood end to end meant every intermediate result could be checked against established benchmarks (see `pinem_limit_test.py`), so any failure could be traced to the autodiff and optimization machinery rather than the physics. It also let me build intuition for differentiable graphs, gradient-based optimization and `nn.Module` on ground I could readily verify. The goal was to implement a known result as a differentiable graph and optimize through it, not to improve on the published treatment.
 
 ## What came out of it
 
@@ -47,14 +41,14 @@ parameters we have a problem related to units. In the atomic units used, the ord
 each quantity is very different, which at first pushed me to do a log parametrization of the trainable
 parameters. Even then, no single Adam learning rate works for all four because the frequency 
 difference between laser beams and the kinetic energy of the electron enter through the 
-phase-matching condition `v/c = (w1-w2)/(w1+w2)$` without which the electron--light interaction 
+phase-matching condition `v/c = (w1-w2)/(w1+w2)` without which the electron--light interaction 
 does not occur. The fix is a frozen conditioning width per parameter, derived analytically from 
 the resonance width, so that one latent unit is one resonance width everywhere (`physics.py`). 
 The finite-difference sweep in `gradient_test.py` verifies this, showing that a single `epsilon` 
 validates all four gradients.
 
 **Gradient descent is the wrong tool for the drift distance.** For the realistic parameters, the 
-free propagation of the electron after interaction is a periodic in the free-propagation distance, 
+free propagation of the electron after interaction is periodic in the free-propagation distance, 
 so the metric used to evaluate compression presents periodic revivals. What's more, inside of each 
 propagation period, this function presents several local maxima. Descent lands on whichever is 
 nearest, and then skews the remaining parameters to suit it. A sweep over this distance instead
@@ -193,8 +187,8 @@ over `alpha`, with the `alpha`-independent kernels cacheable across a sweep.
 Requires Python 3.12 or newer.
 
 ```bash
-git clone https://github.com/diff-iels.git
-cd ponderomotive
+git clone https://github.com/civelasco/diff-iels.git
+cd diff-iels
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -273,7 +267,7 @@ and the landscape scans) see [`example.ipynb`](example.ipynb).
 ## Repository structure
 
 ```
-ponderomotive/
+diff-iels/
 ├── README.md
 ├── requirements.txt
 ├── example.ipynb          walkthrough: forward pass -> checks -> optimization
