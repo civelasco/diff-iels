@@ -38,24 +38,24 @@ field_init   = 1.5e-1
 diff_init    = freq1_init*0.5 
 order        = 1  # DOC order to converge (the one we optimize)
 
-# reference model: gives lmax for a sanity check and the Talbot distance which
-#                  fixes the periodicity of compression
-cfg0 = Config(freq1_init, num_apt_init, 1e-3, 10)
-m0   = ElectronModulator(cfg0, kinetic_init, field_init, diff_init, 0.0)
-# representative compression distance near where the DOC_1 is maximized in the 
-# PINEM nonrecoil limit
-prop_dist_mm = 0.073*m0.talbot_distance/(m0._beta0_init*mm_au)
+def reference_distance():
+    """
+    Representative propagation distance (mm) near where DOC_1 is maximized in the 
+    PINEM nonrecoil limit, from the Talbot distance of a coarse reference model
+    (the Talbot distance fixes the periodicity of compression).
+    """
+    cfg0 = Config(freq1_init, num_apt_init, 1e-3, 10)
+    m0   = ElectronModulator(cfg0, kinetic_init, field_init, diff_init, 0.0)
+    return 0.073*m0.talbot_distance.item()/(m0.beta0_init*mm_au)
 
 # -----------------------------------------------------------------------------
 # fixed tolerance for convergence (absolute change in DOC_m)
 # -----------------------------------------------------------------------------
 tolerance = 1e-3 # converged when |dDOC| < tolerance
 
-# no gradients needed for a convergence test
-torch.set_grad_enabled(False)
 
-
-def single_test(beta_target, pts):
+@torch.no_grad()
+def single_test(beta_target, pts, prop_dist_mm):
     cfg = Config(frequency1=freq1_init, numerical_aperture=num_apt_init,
                  beta_target=beta_target, points_per_rayleigh=pts)
     m   = ElectronModulator(cfg, kinetic_init, field_init, diff_init, prop_dist_mm)
@@ -71,15 +71,16 @@ def single_test(beta_target, pts):
     return {"doc": doc, "nseg": len(m.z_mid), "lmax": m.lmax,
             "edge": m.edge_leakage(out), "dt": dt}
 
-def sweep_test(name, knob_name, knob_values, make_cfg):
+def sweep_test(name, knob_name, knob_values, make_cfg,
+               prop_dist_mm, tol=tolerance):
     print(f"\n==== {name} ====")
-    print(f"{'knob':^10} {'nseg':^7} {'DOC_1':^12} "
+    print(f"{'knob':^10} {'nseg':^7} {f'DOC_{order}':^12} "
           f"{'dDOC':^12} {'edge':^12} {'time':^9}")
     results, deltas = [], []
     prev = None
     for kv in knob_values:
         bt, pts = make_cfg(kv)
-        r = single_test(bt, pts)
+        r = single_test(bt, pts, prop_dist_mm)
         results.append(r)
         d = abs(r["doc"] - prev["doc"]) if prev is not None else None
         deltas.append(d)
@@ -87,35 +88,38 @@ def sweep_test(name, knob_name, knob_values, make_cfg):
         print(f" {kv:^10} {r['nseg']:^7d} {r['doc']:^12.5f} "
               f"{dstr:^12} {r['edge']:^12.2e} {r['dt']:^8.1f}s")
         prev = r
-    # first plateau: first refinement whose change is below tolerance
+    # first plateau: first refinement whose change is below tolerance (tol)
     plateau = None
     for i in range(1, len(deltas)):
-        if deltas[i] is not None and deltas[i] < tolerance:
+        if deltas[i] is not None and deltas[i] < tol:
             plateau = knob_values[i]
             break
     if plateau is not None:
-        print(f"-> first plateau (|dDOC| < {tolerance:.0e}): {knob_name} = {plateau}")
+        print(f"-> first plateau (|dDOC| < {tol:.0e}): {knob_name} = {plateau}")
     else:
-        print(f"-> no plateau below {tolerance:.0e} in this range")
-    return results, deltas
+        print(f"-> no plateau below {tol:.0e} in this range")
+    return results, deltas, plateau
 
 
 if __name__ == "__main__":
+    prop_dist_mm = reference_distance()
     # point density sweep
     betamax_fixed  = 1e-4
     density_values = [4, 8, 16, 32, 64, 128, 256]
-    dens_res, dens_delt = sweep_test(
+    dens_res, dens_delt, dens_plateau = sweep_test(
         f"Point density (beta_target = {betamax_fixed:.0e}) fixed",
         "points_per_rayleigh", density_values,
-        make_cfg = lambda k: (betamax_fixed, k))
+        make_cfg = lambda k: (betamax_fixed, k),
+        prop_dist_mm=prop_dist_mm)
 
     # extent sweep
     betamax_values = [1e-1,3e-2,1e-2,3e-3,1e-3,3e-4,1e-4]
     density_fixed  = 128
-    beta_res, beta_delt = sweep_test(
+    beta_res, beta_delt, beta_plateau = sweep_test(
         f"Interaction extent (points_per_rayleigh = {density_fixed}) fixed",
         "beta_target", betamax_values,
-        make_cfg = lambda bt: (bt, density_fixed))
+        make_cfg = lambda bt: (bt, density_fixed),
+        prop_dist_mm=prop_dist_mm)
 
     import matplotlib.pyplot as plt
     from pathlib import Path

@@ -316,7 +316,7 @@ class ElectronModulator(nn.Module):
             pm_width = pi*self.velocity/(self.fr_diff.abs()*leff)
             self.kinetic_width.fill_((pm_width/dlnv).item())
             self.fr_diff_width.fill_((pm_width/(1+beta_rel)).item())
-        self._beta0_init = float(beta0)
+        self.beta0_init = float(beta0)
         self.lmax     = max(5,math.ceil(9*beta0))
         self.L        = 2*self.lmax + 1
         self.interaction_distance = intdist0
@@ -346,11 +346,11 @@ class ElectronModulator(nn.Module):
         self.register_buffer('distance_scale'
                              ,torch.as_tensor(dist_scale,dtype = torch.float64))
 
-    def __repr__(self): 
-        return (f"ElectronModulator(L={self.L}, segments={len(self.z_mid)},"
-        f"beta0={self._beta0_init:.2f}, v/c={(self.velocity/c_au).item():.3f},"
-        f"intdist/zR = {(self.interaction_distance/
-                         self.rayleigh_range).item():.1f}")
+    def __repr__(self):
+        ratio = (self.interaction_distance/self.rayleigh_range).item()
+        return (f"ElectronModulator(L={self.L}, segments={len(self.z_mid)}, "
+        f"beta0={self.beta0_init:.2f}, v/c={(self.velocity/c_au).item():.3f}, "
+        f"intdist/zR = {ratio:.1f})")
 
     # - these compute from explicit arguments (init will call them w/no grad) -
     @staticmethod
