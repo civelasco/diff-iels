@@ -25,7 +25,7 @@ NOTE: consider when choosing eps that the error is not monotonic in this
 NOTE: the sweep below is slow. It evaluates the loss 9 times per eps value
       (one backward pass plus two forward passes per parameter), each of
       which propagates through all ~99 segments, for 12 values of eps --
-      expect it to run for a couple of hours.
+      expect it to run for about 40 minutes.
 
       Only the diagnostic curve needs this. A single-eps check, as called
       from example.ipynb, costs 9 evaluations total and is the usual way to

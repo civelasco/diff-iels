@@ -238,7 +238,7 @@ alpha0 = torch.zeros((model.L, model.L), dtype=torch.complex128)
 alpha0[model.lmax, model.lmax] = 1.0
 
 with torch.no_grad():
-    comb = interaction(model, alpha0)                    # ~1 min: the expensive step
+    comb = interaction(model, alpha0)                    # ~10 s: the expensive step
     alpha = free_propagation(model, comb)                # drift by the initial 1 mm
     print(f"{degree_of_coherence(model, alpha, order=1).item():.4f}")
 # 0.0807  -- 1 mm is nowhere near a revival
@@ -251,15 +251,13 @@ print(f"DOC_1 = {prof.doc.item():.4f} at d = {prof.distance.item():.2f} mm")
 # DOC_1 = 0.4046 at d = 85.69 mm
 ```
 
-On a laptop CPU the interaction takes about a minute and the 200-point sweep that
+On a laptop CPU the interaction takes about ten seconds and the 200-point sweep that
 follows it under a second, passing `alpha_int` is what buys that, since
 `profile_distance` otherwise recomputes the interaction itself.
 
 Note the numerical aperture. `NA = 0.01` keeps `zT/zR` small enough that recoil
 remains significant; at `NA = 0.2` the recoil term is negligible and the Gouy
-phase suppresses the modulation almost entirely. The tests in `src/` use the
-wide-aperture setting deliberately, with `use_gouy=False`, to isolate the
-analytic PINEM limit.
+phase suppresses the modulation almost entirely. The PINEM and convergence checks use the wide-aperture setting deliberately, with `use_gouy=False`, to isolate the analytical PINEM limit.
 
 For the full workflow (gradient checks, the hybrid optimization, Talbot carpets
 and the landscape scans) see [`example.ipynb`](example.ipynb).
@@ -270,15 +268,21 @@ and the landscape scans) see [`example.ipynb`](example.ipynb).
 diff-iels/
 ├── README.md
 ├── requirements.txt
+├── pytest.ini             test configuration: paths, the slow marker
 ├── example.ipynb          walkthrough: forward pass -> checks -> optimization
-├── plots/                 figures written by the test scripts
-└── src/
-    ├── physics.py         ElectronModulator, interaction, free_propagation
-    ├── metric.py          degree_of_coherence, cacheable sinc kernels
-    ├── optimize.py        optimize, profile_distance, scan_latent
-    ├── gradient_test.py   autograd vs finite differences
-    ├── convergence_test.py   segment density and interaction extent
-    └── pinem_limit_test.py   analytic PINEM limit, Gouy off
+├── plots/                 figures written by the validation scripts
+├── src/
+│   ├── physics.py         ElectronModulator, interaction, free_propagation
+│   ├── metric.py          degree_of_coherence, cacheable sinc kernels
+│   ├── optimize.py        optimize, profile_distance, scan_latent
+│   ├── gradient_test.py   autograd vs finite differences
+│   ├── convergence_test.py   segment density and interaction extent
+│   └── pinem_limit_test.py   analytic PINEM limit, Gouy off
+└── tests/
+    ├── conftest.py        shared fixture: a small model for fast checks
+    ├── test_gradients.py
+    ├── test_convergence.py
+    └── test_pinem.py
 ```
 
 **The model.** `physics.py` holds the forward model: `Config` fixes the frozen
@@ -288,25 +292,24 @@ propagation stages. `metric.py` is the objective. `optimize.py` sits on top of
 both: `optimize` for gradient descent, `profile_distance` for the drift sweep,
 `scan_latent` for mapping the landscape along one parameter.
 
-**The tests** are standalone scripts rather than a `pytest` suite — each prints a
-table and writes a figure to `plots/`. They check different things:
-`gradient_test.py` that the graph is connected and the conditioning widths work,
-`convergence_test.py` that the discretization is refined enough,
-`pinem_limit_test.py` that the propagation reproduces a closed form.
+**The validation scripts** in `src/` each print a table and write a figure to `plots/`. They check different things: `gradient_test.py` that the graph is connected and the conditioning widths work, `convergence_test.py` that the discretization is refined enough, and `pinem_limit_test.py` that the propagation reproduces a closed form.
+
+**The test suite** in `tests/` calls the same functions with pass/fail criteria. The default run uses small problems and takes a few seconds. The full-resolution versions are marked `slow` and run separately.
 
 ### Running things
 
 Everything runs from the repository root:
 
 ```bash
+pytest                           # fast checks, ~5 s
+pytest -m slow                   # full-resolution checks, ~7 min
 jupyter notebook example.ipynb
-python src/gradient_test.py
+python src/gradient_test.py      # diagnostic curves and figures
 python src/convergence_test.py
 python src/pinem_limit_test.py
 ```
 
-The test scripts anchor their output to `plots/` relative to their own location,
-so they also run correctly from inside `src/`.
+`pytest` reads its settings from `pytest.ini`, so no path setup is needed. The validation scripts anchor their output to `plots/` relative to their own location, so they also run correctly from inside `src/`.
 
 ## Design decisions
 
@@ -424,7 +427,7 @@ class of error, which is the point of having all three.
 
 Autograd is compared against a central finite difference on the same
 discretization, so the check isolates the graph rather than the physics. Sweeping
-the step `eps` over twelve decades recovers the expected U-shaped error curve:
+the step `eps` over eleven decades recovers the expected U-shaped error curve:
 truncation error falling as `eps^2`, round-off rising as `1/eps`, with a minimum
 in between.
 
@@ -434,9 +437,9 @@ curves far more sharply along the phase-matching directions than the others; the
 conditioning widths collapse that spread. The curve is therefore a test of the
 parametrization, not only of the gradients.
 
-`gradient_test(model, alpha0, eps=...)` is importable for a single check — that
-is how `example.ipynb` uses it. Running the module directly produces the full
-diagnostic curve and can take up to a couple of hours.
+`gradient_test(model, alpha0, eps=...)` is importable for a single check, which is how `example.ipynb` and the test suite use it. Running the module directly produces the full diagnostic curve and takes about 40 minutes.
+
+In `tests/test_gradients.py`, the fast tests run the check on a small model (`L = 11`, 8 segments) with and without the Gouy phase, and a negative control doubles one gradient to confirm the check catches it. The slow test repeats the notebook's check at full resolution (~7 min).
 
 ### The discretization is converged — `convergence_test.py`
 
@@ -449,6 +452,8 @@ swept with the other fixed:
 Convergence is measured on `DOC_1` — the quantity actually optimized — to a
 tolerance of `1e-3`, and the script reports the *first plateau* rather than the
 smallest change.
+
+Refining the grid converges at second order, as the midpoint rule should: at a weaker field, each doubling of the point density cuts the change in `DOC_1` by about four (observed orders 1.8 and 2.1). `tests/test_convergence.py` checks this, along with the plateau the script reports. Its slow test checks that the density `example.ipynb` uses, 64 points per Rayleigh range, is converged at this script's parameters: doubling it changes `DOC_1` by 1.6e-4.
 
 One limitation is documented rather than hidden. Since
 `theta_max = arctan(intdist / 2·zR)` is bounded by `pi/2`, the segment count
@@ -468,7 +473,7 @@ reduces along the anti-diagonal `l2 = -l1` to a single PINEM ladder driven by th
 difference-frequency term, with a closed form:
 
 ```
-P_n = J_n(4·b12·pi·zR)^2
+P_n = J_n(4·b12·I)^2,   I = ∫ dz / (1 + (z/zR)^2)
 ```
 
 The script sets the electron energy to exact phase matching
@@ -476,6 +481,8 @@ The script sets the electron energy to exact phase matching
 compares the anti-diagonal populations to the Bessel functions term by term. It
 also reports the off-anti-diagonal population and the recoil phase, both of
 which must be small for the reduction to apply.
+
+The comparison is made twice. First, against `I = pi·zR`, the integral over an infinite window, the default settings agree to 4.4e-3, and that residual comes entirely from the finite window, which captures 98.7% of the coupling. Against the same integral taken over the model's own window and midpoint rule, they agree to 2.4e-6, and that holds on coarse grids too, so the propagation itself is accurate to that level. `tests/test_pinem.py` checks the second comparison at two field strengths in under two seconds, which is strict enough to catch a 0.1% error in the coupling. It checks the first at the default settings as a slow test. 
 
 This is the strongest check in the repository: it exercises the
 matrix-exponential propagation, the Hermiticity of the generator, the phase
@@ -538,9 +545,9 @@ repository span a wide range as a result:
 
 | configuration | `L` | matrix dim | segments | relative cost |
 |---|---|---|---|---|
-| `example.ipynb` (NA=0.01, E=8e-3) | 25 | 625 | 99 | 1× |
-| `convergence_test.py` (NA=0.2, E=0.15) | 21 | 441 | 397 | ~1.4× |
-| stronger coupling, `beta0 ≈ 4` | 79 | 6241 | 399 | ~4000× |
+| `example.ipynb` (NA=0.01, E=8e-3) | 25 | 625 | 198 | 1× |
+| `convergence_test.py` (NA=0.2, E=0.15) | 21 | 441 | 397 | ~0.7× |
+| stronger coupling, `beta0 ≈ 4.3` | 79 | 6241 | 399 | ~2000× |
 
 The strong-field regime needed for even higher `DOC_1` is therefore out of 
 practical reach here. The generator is banded — the couplings shift `l1` 

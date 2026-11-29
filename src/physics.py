@@ -350,7 +350,7 @@ class ElectronModulator(nn.Module):
         ratio = (self.interaction_distance/self.rayleigh_range).item()
         return (f"ElectronModulator(L={self.L}, segments={len(self.z_mid)}, "
         f"beta0={self.beta0_init:.2f}, v/c={(self.velocity/c_au).item():.3f}, "
-        f"intdist/zR = {ratio:.1f})")
+        f"intdist/zR={ratio:.1f})")
 
     # - these compute from explicit arguments (init will call them w/no grad) -
     @staticmethod

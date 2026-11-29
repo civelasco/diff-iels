@@ -9,3 +9,6 @@ scipy>=1.10         # constants.physical_constants, special.jv
 matplotlib>=3.7
 jupyter>=1.0
 ipykernel>=6.25
+
+# Test suite
+pytest >=7
