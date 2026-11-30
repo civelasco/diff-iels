@@ -527,7 +527,7 @@ the second part being what `DOC_1` rewards and a peak-width measure would not.
 
 ### Landscape
 
-![scan](plots/latent_scans.png)
+![scan](plots/latent_sacns.png)
 
 `scan_latent` along each latent, with the drift distance profiled out at every
 point so the reported quantity is `max_d DOC_1` — a function of the interaction
