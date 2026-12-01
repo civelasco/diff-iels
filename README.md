@@ -31,6 +31,8 @@ with every parameter carrying a gradient of the compression metric.
 
 This is a differentiable-simulation project built on a physics problem I already know well: the model reproduces the PRL above, which came out of my PhD work. Starting from a system I understood end to end meant every intermediate result could be checked against established benchmarks (see `pinem_limit_test.py`), so any failure could be traced to the autodiff and optimization machinery rather than the physics. It also let me build intuition for differentiable graphs, gradient-based optimization and `nn.Module` on ground I could readily verify. The goal was to implement a known result as a differentiable graph and optimize through it, not to improve on the published treatment.
 
+The mathematical formulation, numerical algorithms, and core software implementation were developed by the author, with AI assistance for debugging.
+
 ## What came out of it
 
 Two things that were not obvious when I began the project had a real impact on the final shape of the
