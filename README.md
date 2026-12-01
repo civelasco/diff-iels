@@ -146,8 +146,9 @@ across the focus and reshapes the coupling. It can be switched off
 (`use_gouy=False`) to recover the pure PINEM limit for testing.
 
 > **Note.** The treatment of the Gouy phase in the published PRL required an
-> erratum. The main results of the paper are unaffected; this implementation
-> follows the corrected treatment.
+> erratum. The correction modifies the quantitative results and the behaviour
+> in the nonrecoil regime, while preserving most of the original qualitative
+> conclusions. 
 
 ### Stage 2 — free propagation
 
